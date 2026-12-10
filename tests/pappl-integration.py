@@ -271,6 +271,44 @@ def check_media() -> None:
           f"{len(ready)} ready sizes")
 
 
+def check_color_mode() -> None:
+    # The printer is monochrome.  Advertising SRGB raster makes PAPPL add
+    # SRGB24 to urf-supported, from which CUPS generates a ColorModel=RGB
+    # option.  Clients that select it send print-color-mode=color, which the
+    # monochrome-only driver rejects during Validate-Job.
+    result = subprocess.run(
+        ["ipptool", "-tv", f"ipp://localhost:{PORT}/ipp/print/TD4410",
+         "/usr/share/cups/ipptool/get-printer-attributes.test"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout[-2000:]
+
+    color_line = next((line for line in result.stdout.splitlines()
+                       if "print-color-mode-supported" in line), "")
+    color_value = color_line.split("=", 1)[1].strip() if "=" in color_line else ""
+    assert color_value == "monochrome", color_line
+
+    urf_line = next((line for line in result.stdout.splitlines()
+                     if "urf-supported (1setOf keyword)" in line), "")
+    assert urf_line, result.stdout[-2000:]
+    assert "SRGB24" not in urf_line, urf_line
+
+    if shutil.which("driverless"):
+        ppd = subprocess.run(
+            ["driverless", f"ipp://localhost:{PORT}/ipp/print/TD4410"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
+        if ppd.returncode == 0:
+            assert "*ColorModel Gray" in ppd.stdout
+            assert "*ColorModel RGB" not in ppd.stdout
+
+
 def capture_pages(head_bytes: int) -> list[dict]:
     return integration.parse_stream(CAPTURE.read_bytes(), head_bytes)
 
@@ -488,6 +526,8 @@ def main() -> int:
             print("pappl-integration strings: OK")
             check_media()
             print("pappl-integration media: OK")
+            check_color_mode()
+            print("pappl-integration color mode: OK")
             check_pwg(tmp)
             print("pappl-integration PWG: OK")
             check_ready_media_print(tmp)

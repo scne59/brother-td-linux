@@ -779,9 +779,12 @@ static bool driver_cb(pappl_system_t *system, const char *driver_name,
     driver_data->ppm = 6;
     driver_data->color_supported = PAPPL_COLOR_MODE_MONOCHROME;
     driver_data->color_default = PAPPL_COLOR_MODE_MONOCHROME;
+    /* Do not advertise sRGB raster: PAPPL maps it to "SRGB24" in
+     * urf-supported, from which CUPS generates a ColorModel=RGB option.
+     * Clients that select it then send print-color-mode=color, which this
+     * monochrome-only driver rejects during Validate-Job. */
     driver_data->raster_types = PAPPL_PWG_RASTER_TYPE_BLACK_1 |
-                                PAPPL_PWG_RASTER_TYPE_SGRAY_8 |
-                                PAPPL_PWG_RASTER_TYPE_SRGB_8;
+                                PAPPL_PWG_RASTER_TYPE_SGRAY_8;
     driver_data->force_raster_type = PAPPL_PWG_RASTER_TYPE_SGRAY_8;
     driver_data->orient_default = IPP_ORIENT_NONE;
     driver_data->quality_default = IPP_QUALITY_NORMAL;
