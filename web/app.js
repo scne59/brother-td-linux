@@ -38,6 +38,7 @@ const MEDIA_PRESETS = [
     { id: '76x127', label: '76 × 127 mm', width: 76, length: 127 },
     { id: '76x100', label: '76 × 100 mm', width: 76, length: 100 },
     { id: '76x76', label: '76 × 76 mm', width: 76, length: 76 },
+    { id: '72x25', label: '72 × 25 mm', width: 72, length: 25 },
     { id: '58x100', label: '58 × 100 mm', width: 58, length: 100 },
     { id: '51x76', label: '51 × 76 mm', width: 51, length: 76 },
     { id: '39x100', label: '39 × 100 mm', width: 39, length: 100 },

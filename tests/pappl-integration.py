@@ -249,7 +249,8 @@ def check_media() -> None:
     for expected in ("na_index-4x6_4x6in", "na_index-3x5_3x5in",
                      "oe_square-photo_4x4in", "custom_102x127mm_102x127mm",
                      "oe_photo-l_3.5x5in", "jpn_hagaki_100x148mm",
-                     "om_card_54x86mm", "iso_a8_52x74mm"):
+                     "om_card_54x86mm", "iso_a8_52x74mm",
+                     "custom_76x26mm_76x26mm", "custom_72x25mm_72x25mm"):
         assert expected in names, (expected, names)
     assert "custom_39x100mm_39x100mm" in names, names
 

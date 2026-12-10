@@ -121,6 +121,10 @@ static const td_media_size_t media_sizes[] = {
     {100, 148}, {52, 74},   {74, 105}, {105, 148},
     {89, 89},   {100, 150}, {55, 85},
     {37, 52},   {26, 37},
+
+    /* Additional label sizes.  Appended at the end so the named entries in
+     * media_pwg_names and ready_media_indices keep their indexes. */
+    {72, 25},
 };
 
 #define NUM_MEDIA_SIZES (int)(sizeof(media_sizes) / sizeof(media_sizes[0]))
