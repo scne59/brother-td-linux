@@ -75,6 +75,17 @@ static void check_geometry(void)
     assert(geometry.print_width_px == 1164);
     assert(geometry.left_offset_px == 58);
     assert(geometry.right_offset_px == 58);
+
+    model = td_model_find("TD-4210D");
+    assert(model != NULL);
+    assert(td_printable_width_px(203, 72.0) == 551);
+    assert(td_geometry_init(&geometry, model, TD_MEDIA_DIECUT, 72.0, 25.0) == 0);
+    assert(geometry.print_width_px == 551);
+    assert(geometry.print_height_px == 152);
+    assert(geometry.left_offset_px == 140);
+    assert(geometry.right_offset_px == 141);
+    assert(geometry.media_width_mm_round == 72);
+    assert(geometry.media_length_mm_round == 25);
 }
 
 static void check_normalize(void)

@@ -71,6 +71,20 @@ test('printable width table and fallback', () => {
     assert.equal(printableWidthPx(203, 100), 775);
 });
 
+test('72 x 25 mm label geometry', () => {
+    const model = modelById('TD-4210D');
+
+    assert.equal(printableWidthPx(203, 72), 551);
+
+    const geometry = geometryFor(model, 'diecut', 72, 25);
+    assert.equal(geometry.printWidthPx, 551);
+    assert.equal(geometry.printHeightPx, 152);
+    assert.equal(geometry.leftOffsetPx, 140);
+    assert.equal(geometry.rightOffsetPx, 141);
+    assert.equal(geometry.mediaWidthRound, 72);
+    assert.equal(geometry.mediaLengthRound, 25);
+});
+
 test('landscape media is transposed, portrait media is not', () => {
     const model = modelById('TD-4210D');
 

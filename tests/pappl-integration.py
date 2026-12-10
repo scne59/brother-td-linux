@@ -249,7 +249,8 @@ def check_media() -> None:
     for expected in ("na_index-4x6_4x6in", "na_index-3x5_3x5in",
                      "oe_square-photo_4x4in", "custom_102x127mm_102x127mm",
                      "oe_photo-l_3.5x5in", "jpn_hagaki_100x148mm",
-                     "om_card_54x86mm", "iso_a8_52x74mm"):
+                     "om_card_54x86mm", "iso_a8_52x74mm",
+                     "custom_76x26mm_76x26mm", "custom_72x25mm_72x25mm"):
         assert expected in names, (expected, names)
     assert "custom_39x100mm_39x100mm" in names, names
 
@@ -269,6 +270,44 @@ def check_media() -> None:
     assert len(sources) == len(set(sources)) == 16, sources
     print(f"pappl-integration media: {len(names)} distinct sizes, "
           f"{len(ready)} ready sizes")
+
+
+def check_color_mode() -> None:
+    # The printer is monochrome.  Advertising SRGB raster makes PAPPL add
+    # SRGB24 to urf-supported, from which CUPS generates a ColorModel=RGB
+    # option.  Clients that select it send print-color-mode=color, which the
+    # monochrome-only driver rejects during Validate-Job.
+    result = subprocess.run(
+        ["ipptool", "-tv", f"ipp://localhost:{PORT}/ipp/print/TD4410",
+         "/usr/share/cups/ipptool/get-printer-attributes.test"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout[-2000:]
+
+    color_line = next((line for line in result.stdout.splitlines()
+                       if "print-color-mode-supported" in line), "")
+    color_value = color_line.split("=", 1)[1].strip() if "=" in color_line else ""
+    assert color_value == "monochrome", color_line
+
+    urf_line = next((line for line in result.stdout.splitlines()
+                     if "urf-supported (1setOf keyword)" in line), "")
+    assert urf_line, result.stdout[-2000:]
+    assert "SRGB24" not in urf_line, urf_line
+
+    if shutil.which("driverless"):
+        ppd = subprocess.run(
+            ["driverless", f"ipp://localhost:{PORT}/ipp/print/TD4410"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
+        if ppd.returncode == 0:
+            assert "*ColorModel Gray" in ppd.stdout
+            assert "*ColorModel RGB" not in ppd.stdout
 
 
 def capture_pages(head_bytes: int) -> list[dict]:
@@ -488,6 +527,8 @@ def main() -> int:
             print("pappl-integration strings: OK")
             check_media()
             print("pappl-integration media: OK")
+            check_color_mode()
+            print("pappl-integration color mode: OK")
             check_pwg(tmp)
             print("pappl-integration PWG: OK")
             check_ready_media_print(tmp)
