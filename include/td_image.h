@@ -22,6 +22,15 @@ typedef enum {
     TD_ALIGN_END = 2
 } td_align_t;
 
+typedef enum {
+    TD_AUTOCROP_NONE = 0,   /* keep the full page */
+    TD_AUTOCROP_CONTENT,    /* crop to the bounding box of all content */
+    TD_AUTOCROP_TOP         /* crop to the top content band (shipping label) */
+} td_autocrop_t;
+
+const char *td_autocrop_name(td_autocrop_t mode);
+td_autocrop_t td_autocrop_parse(const char *value, td_autocrop_t fallback);
+
 /* 8-bit grayscale, 0 = black and 255 = white. */
 typedef struct {
     int width;
@@ -47,6 +56,19 @@ int td_gray_mirror(td_gray_image *image);
 int td_gray_place(const td_gray_image *source, int target_width, int target_height,
                   td_scale_t scaling, td_align_t align_x, td_align_t align_y,
                   td_gray_image *result);
+
+/* Crop to the content bounding box (CONTENT) or to the first/top content
+ * band (TOP).  A pixel is content when its value is below threshold.  TOP
+ * treats a vertical gap of gap_px blank rows as the end of the top band.
+ * margin_px white pixels are kept around the content. */
+int td_gray_autocrop(const td_gray_image *source, td_autocrop_t mode,
+                     int threshold, int gap_px, int margin_px,
+                     td_gray_image *result);
+
+/* Collapse internal blank row bands of at least gap_px rows down to
+ * keep_gap_px rows.  Leading and trailing blank rows are preserved. */
+int td_gray_remove_blank_bands(const td_gray_image *source, int gap_px,
+                               int keep_gap_px, td_gray_image *result);
 
 td_bitmap td_bitmap_alloc(int width, int height);
 void td_bitmap_free(td_bitmap *bitmap);

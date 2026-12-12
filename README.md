@@ -784,6 +784,7 @@ lp -d TD4210 -o PageSize=Custom.216x360 -o TDMediaType=DieCut label.pdf
 | `TDDither` | `Floyd`, `Jarvis`, `Stucki`, `Atkinson`, `Sierra`, `SierraLite`, `Burkes`, `Bayer4`, `Bayer8`, `Threshold` | `Floyd` | Monochrome conversion algorithm. |
 | `TDThreshold` | `64`, `96`, `128`, `160`, `192` | `128` | Threshold (0–255) used by `Threshold` and as the midpoint for ordered dithering. |
 | `TDScaling` | `Fit`, `FitEnlarge`, `Crop`, `None` | `Fit` | `Fit` shrinks to the printable area; `FitEnlarge` also enlarges; `Crop` fills and crops; `None` uses actual size. |
+| `TDAutoCrop` | `None`, `Content`, `Top` | `None` | Crop to the content bounding box, or extract the top content band (shipping labels on A4 pages), rotate it to the media orientation and collapse large blank bands. `Top` implies `FitEnlarge` for the placement. |
 | `TDRotate` | `0`, `90`, `180`, `270` | `0` | Rotate the image before scaling. |
 | `TDInvert` | `False`, `True` | `False` | Invert black and white. |
 | `TDMirror` | `False`, `True` | `False` | Mirror the image horizontally. |
@@ -810,6 +811,33 @@ disabled for die-cut media.
 takes precedence over `TDAlignY` there. Disable it if you need to preserve the
 full selected page length. When `TDBorder` is enabled, auto-trim is skipped
 because every row contains black margin pixels.
+
+### Shipping labels on A4 pages (DHL)
+
+Many carriers put the actual 4 × 6 label in the top part of an A4 page and a
+second copy for your records below it. `TDAutoCrop=Top` extracts the top
+content band, rotates it onto portrait media, removes large internal blank
+bands and enlarges it to fill the label:
+
+```sh
+lp -d TD4210 \
+   -o PageSize=102x152mm \
+   -o TDAutoCrop=Top \
+   -o TDMediaType=DieCut \
+   dhl-label.pdf
+```
+
+Set it once as the queue default so every print needs no extra option:
+
+```sh
+sudo lpadmin -p TD4210 -o TDAutoCrop=Top
+```
+
+Use a separate queue for such shipping labels if the same queue also prints
+ordinary documents; otherwise their top part would be cropped as well.
+
+`TDAutoCrop=Content` only crops to the bounding box of all content, which is
+useful for pages with large white margins but keeps everything on the page.
 
 ### Examples
 

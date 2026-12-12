@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import {
     Bitmap,
     GrayImage,
+    autoCropGray,
     buildJobStream,
     ditherImage,
     emitLine,
@@ -26,6 +27,7 @@ import {
     packBitsEncode,
     preparePage,
     printableWidthPx,
+    removeBlankBands,
     rotateGray,
 } from '../web/driver.js';
 
@@ -83,6 +85,44 @@ test('72 x 25 mm label geometry', () => {
     assert.equal(geometry.rightOffsetPx, 141);
     assert.equal(geometry.mediaWidthRound, 72);
     assert.equal(geometry.mediaLengthRound, 25);
+});
+
+test('auto-crop extracts the top label band', () => {
+    const source = new GrayImage(100, 200, new Uint8Array(100 * 200).fill(255));
+
+    for (let y = 10; y <= 29; y++)
+        for (let x = 10; x <= 89; x++)
+            source.pixels[y * 100 + x] = 0;
+    for (let y = 120; y <= 159; y++)
+        for (let x = 20; x <= 79; x++)
+            source.pixels[y * 100 + x] = 0;
+
+    const top = autoCropGray(source, 'top', 250, 30, 2);
+    assert.equal(top.width, 84);
+    assert.equal(top.height, 24);
+    assert.equal(top.pixels[0], 255);
+    assert.equal(top.pixels[2 * 84 + 2], 0);
+
+    const content = autoCropGray(source, 'content', 250, 30, 2);
+    assert.equal(content.width, 84);
+    assert.equal(content.height, 154);
+
+    const bands = new GrayImage(20, 100, new Uint8Array(20 * 100).fill(255));
+    for (let y = 0; y <= 9; y++)
+        for (let x = 0; x < 20; x++)
+            bands.pixels[y * 20 + x] = 0;
+    for (let y = 50; y <= 59; y++)
+        for (let x = 0; x < 20; x++)
+            bands.pixels[y * 20 + x] = 0;
+
+    const compact = removeBlankBands(bands, 30, 2);
+    assert.equal(compact.width, 20);
+    assert.equal(compact.height, 62);
+    assert.equal(compact.pixels[9 * 20], 0);
+    assert.equal(compact.pixels[10 * 20], 255);
+    assert.equal(compact.pixels[12 * 20], 0);
+    assert.equal(compact.pixels[21 * 20], 0);
+    assert.equal(compact.pixels[22 * 20], 255);
 });
 
 test('landscape media is transposed, portrait media is not', () => {

@@ -121,6 +121,7 @@ function readOptions() {
         mediaType: $('#media-type').value,
         copies: Number($('#copies').value) || 1,
         scaling: $('#scaling').value,
+        autoCrop: $('#auto-crop').value,
         rotation: $('#rotation').value,
         dither: $('#dither').value,
         threshold: Number($('#threshold').value),
@@ -409,6 +410,7 @@ async function generate() {
             bitmaps.push(preparePage(page, geometry, {
                 rotate: rotation,
                 scaling: options.scaling,
+                autoCrop: options.autoCrop,
                 alignX: 'center',
                 alignY: 'center',
                 dither: options.dither,
@@ -727,8 +729,8 @@ function wireEvents() {
     $('#connect').addEventListener('click', connectUsb);
 
     for (const id of ['model', 'media', 'media-type', 'copies', 'scaling',
-                      'rotation', 'dither', 'compression', 'border', 'invert',
-                      'cut-at-end']) {
+                      'auto-crop', 'rotation', 'dither', 'compression', 'border',
+                      'invert', 'cut-at-end']) {
         document.getElementById(id).addEventListener('change', () => scheduleGenerate());
     }
 

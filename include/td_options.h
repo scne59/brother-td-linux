@@ -29,6 +29,7 @@ typedef struct {
     bool invert;
     bool mirror;
     bool border;
+    td_autocrop_t auto_crop;
 
     double margin_mm;
     bool auto_cut;

@@ -354,6 +354,43 @@ def make_pdf(tmp: pathlib.Path) -> pathlib.Path | None:
     return pdf if result.returncode == 0 else None
 
 
+def make_a4_label_pdf(tmp: pathlib.Path) -> pathlib.Path | None:
+    if shutil.which("ps2pdf") is None:
+        return None
+    ps = tmp / "a4-label.ps"
+    pdf = tmp / "a4-label.pdf"
+    ps.write_text(
+        "%!PS-Adobe-3.0\n"
+        "%%Pages: 1\n"
+        "%%Page: 1 1\n"
+        "<< /PageSize [595 842] >> setpagedevice\n"
+        "0 setgray\n"
+        "20 700 555 100 rectfill\n"
+        "20 100 555 100 rectfill\n"
+        "showpage\n"
+        "%%EOF\n",
+        encoding="ascii",
+    )
+    result = subprocess.run(["ps2pdf", str(ps), str(pdf)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            check=False)
+    return pdf if result.returncode == 0 else None
+
+
+def ink_bands(lines: list[bytes]) -> int:
+    bands = 0
+    inside = False
+
+    for line in lines:
+        ink = any(line)
+
+        if ink and not inside:
+            bands += 1
+        inside = ink
+
+    return bands
+
+
 def check_pwg(tmp: pathlib.Path) -> None:
     ipptool_job(tmp, "PWG raster", make_pwg(tmp), "image/pwg-raster")
     pages = capture_pages(104)
@@ -388,6 +425,31 @@ def check_pdf(tmp: pathlib.Path) -> None:
     assert len(pages) == 1, len(pages)
     assert 960 <= len(pages[0]["lines"]) <= 970, len(pages[0]["lines"])
     assert any(any(line) for line in pages[0]["lines"])
+
+
+def check_auto_crop(tmp: pathlib.Path) -> None:
+    pdf = make_a4_label_pdf(tmp)
+    if pdf is None:
+        return
+
+    # The A4 page has a label block at the top and a receipt block at the
+    # bottom.  "top" must extract only the top block and rotate it onto the
+    # portrait label.
+    ipptool_job(tmp, "PDF auto-crop top", pdf, "application/pdf",
+                "  ATTR keyword td-auto-crop top\n",
+                media="na_index-4x6_4x6in")
+    pages = capture_pages(104)
+    assert len(pages) == 1, len(pages)
+    assert pages[0]["info"][2] == 102, pages[0]["info"]
+    assert pages[0]["info"][3] == 152, pages[0]["info"]
+    assert ink_bands(pages[0]["lines"]) == 1, ink_bands(pages[0]["lines"])
+
+    # Without auto-crop both blocks are visible and separated by white rows.
+    ipptool_job(tmp, "PDF no auto-crop", pdf, "application/pdf",
+                media="na_index-4x6_4x6in")
+    pages = capture_pages(104)
+    assert len(pages) == 1, len(pages)
+    assert ink_bands(pages[0]["lines"]) >= 2, ink_bands(pages[0]["lines"])
 
 
 def check_pdf_media(tmp: pathlib.Path) -> None:
@@ -537,6 +599,8 @@ def main() -> int:
             print("pappl-integration PDF: OK")
             check_pdf_media(tmp)
             print("pappl-integration PDF virtual roll: OK")
+            check_auto_crop(tmp)
+            print("pappl-integration auto-crop: OK")
             check_landscape_validate(tmp)
             print("pappl-integration landscape validation: OK")
             check_landscape_pdf(tmp)

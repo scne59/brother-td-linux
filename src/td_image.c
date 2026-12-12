@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "td_util.h"
 
@@ -139,6 +140,256 @@ int td_gray_mirror(td_gray_image *image)
         }
     }
 
+    return 0;
+}
+
+const char *td_autocrop_name(td_autocrop_t mode)
+{
+    switch (mode) {
+    case TD_AUTOCROP_CONTENT:
+        return "Content";
+    case TD_AUTOCROP_TOP:
+        return "Top";
+    case TD_AUTOCROP_NONE:
+    default:
+        return "None";
+    }
+}
+
+td_autocrop_t td_autocrop_parse(const char *value, td_autocrop_t fallback)
+{
+    if (value == NULL || value[0] == '\0')
+        return fallback;
+
+    if (strcasecmp(value, "none") == 0 || strcasecmp(value, "no") == 0 ||
+        strcasecmp(value, "false") == 0)
+        return TD_AUTOCROP_NONE;
+    if (strcasecmp(value, "content") == 0 || strcasecmp(value, "bbox") == 0 ||
+        strcasecmp(value, "bounding-box") == 0)
+        return TD_AUTOCROP_CONTENT;
+    if (strcasecmp(value, "top") == 0 || strcasecmp(value, "dhl") == 0 ||
+        strcasecmp(value, "label") == 0)
+        return TD_AUTOCROP_TOP;
+
+    return fallback;
+}
+
+#define TD_AUTOCROP_THRESHOLD 250
+
+static bool row_has_ink(const td_gray_image *image, int y)
+{
+    const uint8_t *row = image->pixels + (size_t)y * (size_t)image->width;
+    int x;
+
+    for (x = 0; x < image->width; x++) {
+        if (row[x] < TD_AUTOCROP_THRESHOLD)
+            return true;
+    }
+    return false;
+}
+
+int td_gray_autocrop(const td_gray_image *source, td_autocrop_t mode,
+                     int threshold, int gap_px, int margin_px,
+                     td_gray_image *result)
+{
+    int first = -1;
+    int last = -1;
+    int min_x = 0;
+    int max_x = -1;
+    int blank = 0;
+    int left;
+    int top;
+    int right;
+    int bottom;
+    int width;
+    int height;
+    int x;
+    int y;
+    td_gray_image crop;
+
+    if (source == NULL || result == NULL || source->width <= 0 || source->height <= 0)
+        return -1;
+
+    if (mode == TD_AUTOCROP_NONE) {
+        *result = td_gray_clone(source);
+        return 0;
+    }
+
+    if (gap_px < 1)
+        gap_px = 1;
+    if (margin_px < 0)
+        margin_px = 0;
+
+    for (y = 0; y < source->height; y++) {
+        if (row_has_ink(source, y)) {
+            if (first < 0)
+                first = y;
+            last = y;
+            blank = 0;
+        } else if (first >= 0 && mode == TD_AUTOCROP_TOP) {
+            blank++;
+            if (blank >= gap_px)
+                break;
+        }
+    }
+
+    if (first < 0)
+        return -1;
+
+    min_x = source->width;
+    for (y = first; y <= last; y++) {
+        const uint8_t *row = source->pixels + (size_t)y * (size_t)source->width;
+
+        for (x = 0; x < source->width; x++) {
+            if (row[x] < threshold) {
+                if (x < min_x)
+                    min_x = x;
+                if (x > max_x)
+                    max_x = x;
+            }
+        }
+    }
+
+    if (max_x < min_x)
+        return -1;
+
+    left = td_clampi(min_x - margin_px, 0, source->width - 1);
+    right = td_clampi(max_x + margin_px, 0, source->width - 1);
+    top = td_clampi(first - margin_px, 0, source->height - 1);
+    bottom = td_clampi(last + margin_px, 0, source->height - 1);
+
+    width = right - left + 1;
+    height = bottom - top + 1;
+
+    crop = td_gray_alloc(width, height, 255);
+    if (crop.pixels == NULL)
+        return -1;
+
+    for (y = 0; y < height; y++) {
+        memcpy(crop.pixels + (size_t)y * (size_t)width,
+               source->pixels + (size_t)(top + y) * (size_t)source->width + (size_t)left,
+               (size_t)width);
+    }
+
+    *result = crop;
+    return 0;
+}
+
+int td_gray_remove_blank_bands(const td_gray_image *source, int gap_px,
+                               int keep_gap_px, td_gray_image *result)
+{
+    int first = -1;
+    int last = -1;
+    int new_height;
+    int out_y;
+    int run_start;
+    int run_length;
+    int y;
+    td_gray_image out;
+
+    if (source == NULL || result == NULL || source->width <= 0 || source->height <= 0)
+        return -1;
+
+    if (gap_px < 1)
+        gap_px = 1;
+    if (keep_gap_px < 0)
+        keep_gap_px = 0;
+    if (keep_gap_px > gap_px)
+        keep_gap_px = gap_px;
+
+    for (y = 0; y < source->height; y++) {
+        if (row_has_ink(source, y)) {
+            if (first < 0)
+                first = y;
+            last = y;
+        }
+    }
+
+    if (first < 0) {
+        *result = td_gray_clone(source);
+        return 0;
+    }
+
+    new_height = source->height;
+
+    for (y = first; y <= last; ) {
+        if (row_has_ink(source, y)) {
+            y++;
+            continue;
+        }
+
+        run_start = y;
+        while (y <= last && !row_has_ink(source, y))
+            y++;
+        run_length = y - run_start;
+
+        if (run_length >= gap_px) {
+            int removed = run_length - keep_gap_px;
+
+            if (removed > 0)
+                new_height -= removed;
+        }
+    }
+
+    if (new_height < 1)
+        new_height = 1;
+
+    out = td_gray_alloc(source->width, new_height, 255);
+    if (out.pixels == NULL)
+        return -1;
+
+    out_y = 0;
+
+    for (y = 0; y < first && out_y < new_height; y++, out_y++) {
+        memcpy(out.pixels + (size_t)out_y * (size_t)out.width,
+               source->pixels + (size_t)y * (size_t)source->width,
+               (size_t)source->width);
+    }
+
+    y = first;
+    while (y <= last && out_y < new_height) {
+        if (row_has_ink(source, y)) {
+            memcpy(out.pixels + (size_t)out_y * (size_t)out.width,
+                   source->pixels + (size_t)y * (size_t)source->width,
+                   (size_t)source->width);
+            out_y++;
+            y++;
+            continue;
+        }
+
+        run_start = y;
+        while (y <= last && !row_has_ink(source, y))
+            y++;
+        run_length = y - run_start;
+
+        if (run_length >= gap_px) {
+            int keep = keep_gap_px < run_length ? keep_gap_px : run_length;
+            int i;
+
+            for (i = 0; i < keep && out_y < new_height; i++, out_y++) {
+                memcpy(out.pixels + (size_t)out_y * (size_t)out.width,
+                       source->pixels + (size_t)(run_start + i) * (size_t)source->width,
+                       (size_t)source->width);
+            }
+        } else {
+            int i;
+
+            for (i = 0; i < run_length && out_y < new_height; i++, out_y++) {
+                memcpy(out.pixels + (size_t)out_y * (size_t)out.width,
+                       source->pixels + (size_t)(run_start + i) * (size_t)source->width,
+                       (size_t)source->width);
+            }
+        }
+    }
+
+    for (y = last + 1; y < source->height && out_y < new_height; y++, out_y++) {
+        memcpy(out.pixels + (size_t)out_y * (size_t)out.width,
+               source->pixels + (size_t)y * (size_t)source->width,
+               (size_t)source->width);
+    }
+
+    out.height = out_y;
+    *result = out;
     return 0;
 }
 

@@ -142,6 +142,7 @@ clockwise onto portrait media by default.
 | Media type | Die-cut | Die-cut labels or continuous roll |
 | Copies | 1 | Repeats every page |
 | Scaling | Fit | Fit, fit and enlarge, fill/crop, or actual size |
+| Auto-crop | off | Content bounding box, or top label (DHL A4 pages) with automatic rotation and blank-band removal |
 | Rotation | Auto | Auto, 0°, 90°, 180°, 270° |
 | Dithering | Floyd–Steinberg | All algorithms from the CUPS driver, plus ordered/threshold |
 | Compression | TIFF/PackBits | Or uncompressed raster lines |

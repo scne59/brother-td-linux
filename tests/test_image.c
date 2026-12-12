@@ -109,6 +109,50 @@ static void check_place(void)
     td_gray_free(&source);
 }
 
+static void check_autocrop(void)
+{
+    td_gray_image source = td_gray_alloc(20, 30, 255);
+    td_gray_image crop;
+    td_gray_image compact;
+    int x;
+    int y;
+
+    /* Top band: rows 2..5, columns 3..12.  Bottom block: rows 20..25,
+     * columns 5..15.  The 14-row gap separates the two. */
+    for (y = 2; y <= 5; y++)
+        for (x = 3; x <= 12; x++)
+            source.pixels[y * 20 + x] = 0;
+    for (y = 20; y <= 25; y++)
+        for (x = 5; x <= 15; x++)
+            source.pixels[y * 20 + x] = 0;
+
+    assert(td_gray_autocrop(&source, TD_AUTOCROP_TOP, 250, 8, 1, &crop) == 0);
+    assert(crop.width == 12);
+    assert(crop.height == 6);
+    assert(crop.pixels[0] == 255);
+    assert(crop.pixels[1 * 12 + 1] == 0);
+    td_gray_free(&crop);
+
+    assert(td_gray_autocrop(&source, TD_AUTOCROP_CONTENT, 250, 8, 1, &crop) == 0);
+    assert(crop.width == 15);
+    assert(crop.height == 26);
+    td_gray_free(&crop);
+
+    /* Collapse the 14-row gap down to two rows. */
+    assert(td_gray_remove_blank_bands(&source, 8, 2, &compact) == 0);
+    assert(compact.width == 20);
+    assert(compact.height == 18);
+    assert(compact.pixels[0] == 255);
+    assert(compact.pixels[2 * 20 + 3] == 0);
+    assert(compact.pixels[5 * 20 + 3] == 0);
+    assert(compact.pixels[7 * 20 + 5] == 255);
+    assert(compact.pixels[8 * 20 + 5] == 0);
+    assert(compact.pixels[14 * 20 + 5] == 255);
+    td_gray_free(&compact);
+
+    td_gray_free(&source);
+}
+
 static void check_bitmap(void)
 {
     td_bitmap bitmap = td_bitmap_alloc(10, 6);
@@ -140,6 +184,7 @@ int main(void)
     check_rotation();
     check_mirror();
     check_place();
+    check_autocrop();
     check_bitmap();
     puts("test_image: OK");
     return 0;
