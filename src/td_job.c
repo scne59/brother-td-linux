@@ -219,28 +219,49 @@ int td_job_set_page(td_job_t *job, const cups_page_header2_t *header)
     int dpi;
     double width_mm;
     double length_mm;
+    double source_width_mm;
+    double source_length_mm;
     bool rotated = false;
 
     if (job == NULL || header == NULL)
         return -1;
 
     dpi = model_dpi(job->model, header);
-    width_mm = page_width_mm(header, dpi);
-    length_mm = page_length_mm(header, dpi);
+    source_width_mm = page_width_mm(header, dpi);
+    source_length_mm = page_length_mm(header, dpi);
+    job->page_rotation = 0;
 
-    if (width_mm <= 0.0 || length_mm <= 0.0) {
-        td_log(TD_LOG_ERROR, "invalid page size (%.2f x %.2f mm)", width_mm, length_mm);
-        return -1;
+    if (job->options.target_width_mm > 0.0 &&
+        job->options.target_length_mm > 0.0) {
+        /* The client sent a document page (for example A4) instead of the
+         * loaded label.  Auto-crop extracts the label from the page and the
+         * target size describes the physical label to fit it into. */
+        width_mm = job->options.target_width_mm;
+        length_mm = job->options.target_length_mm;
+        td_log(TD_LOG_DEBUG,
+               "document page %.2fx%.2f mm; fitting label to %.2fx%.2f mm",
+               source_width_mm, source_length_mm, width_mm, length_mm);
+    } else {
+        width_mm = source_width_mm;
+        length_mm = source_length_mm;
+
+        if (width_mm <= 0.0 || length_mm <= 0.0) {
+            td_log(TD_LOG_ERROR, "invalid page size (%.2f x %.2f mm)",
+                   width_mm, length_mm);
+            return -1;
+        }
+
+        /* Clients such as Inkscape send the document page, which may be
+         * landscape even though the printer only feeds portrait labels.
+         * Rotate the raster so it still fills the physical media correctly. */
+        rotated = td_media_normalize_orientation(job->model, &width_mm,
+                                                 &length_mm);
+        job->page_rotation = rotated ? 90 : 0;
+        if (rotated)
+            td_log(TD_LOG_DEBUG,
+                   "page is landscape; using %.2fx%.2f mm and rotating 90 degrees",
+                   width_mm, length_mm);
     }
-
-    /* Clients such as Inkscape send the document page, which may be
-     * landscape even though the printer only feeds portrait labels.  Rotate
-     * the raster so it still fills the physical media correctly. */
-    rotated = td_media_normalize_orientation(job->model, &width_mm, &length_mm);
-    job->page_rotation = rotated ? 90 : 0;
-    if (rotated)
-        td_log(TD_LOG_DEBUG, "page is landscape; using %.2fx%.2f mm and rotating 90 degrees",
-               width_mm, length_mm);
 
     if (td_geometry_init(&job->geometry, job->model, job->options.media_type,
                          width_mm, length_mm) < 0) {

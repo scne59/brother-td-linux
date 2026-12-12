@@ -125,9 +125,24 @@ static const td_media_size_t media_sizes[] = {
     /* Additional label sizes.  Appended at the end so the named entries in
      * media_pwg_names and ready_media_indices keep their indexes. */
     {72, 25},
+
+    /* A4 is not a physical label.  It is advertised as a virtual document
+     * page for the DHL printer so desktop print dialogs (Evince/GTK) render
+     * the full shipping-label sheet instead of cropping it to the label
+     * size before CUPS sees it.  The job pipeline extracts the top label
+     * and fits it to the physical 4 x 6 in label. */
+    {210, 297},
 };
 
 #define NUM_MEDIA_SIZES (int)(sizeof(media_sizes) / sizeof(media_sizes[0]))
+
+/* The last entry is the virtual A4 document page used by the DHL printer. */
+#define TD_A4_MEDIA_INDEX (NUM_MEDIA_SIZES - 1)
+
+static bool media_is_document_page(int index)
+{
+    return index == TD_A4_MEDIA_INDEX;
+}
 
 /* Pin standard entries to their official PWG names.  Older libcups versions
  * have a smaller media table and otherwise report some of these as custom_…
@@ -149,6 +164,7 @@ static const char * const media_pwg_names[NUM_MEDIA_SIZES] = {
     [35] = "om_business-card_55x85mm",
     [36] = "iso_a9_37x52mm",
     [37] = "iso_a10_26x37mm",
+    [39] = "iso_a4_210x297mm",
 };
 
 /* Mobile print dialogs, especially AirPrint, build the paper-size list from
@@ -176,7 +192,7 @@ static const char *vendor_names[] = {
     "td-media-type", "td-dither", "td-compression", "td-scaling",
     "td-auto-crop", "td-rotate", "td-margin", "td-threshold", "td-align-x",
     "td-align-y", "td-invert", "td-mirror", "td-border", "td-auto-trim",
-    "td-auto-cut", "td-cut-at-end", "td-peeler",
+    "td-auto-cut", "td-cut-at-end", "td-peeler", "td-target-media",
 };
 
 #define NUM_VENDOR (int)(sizeof(vendor_names) / sizeof(vendor_names[0]))
@@ -548,6 +564,8 @@ static pwg_media_t *media_for_index(int index)
  * end up with every custom size pointing at the last one. */
 static char media_names[NUM_MEDIA_SIZES][64];
 static char source_names[NUM_MEDIA_SIZES][32];
+static const char *target_media_names[NUM_MEDIA_SIZES + 1];
+static int num_target_media = 0;
 
 static void init_media_names(void)
 {
@@ -568,6 +586,15 @@ static void init_media_names(void)
             snprintf(source_names[i], sizeof(source_names[i]),
                      "roll-%dx%dmm", media_sizes[i].width_mm,
                      media_sizes[i].length_mm);
+    }
+
+    /* td-target-media selects the physical label that a virtual document
+     * page (for example A4) is fitted to. */
+    target_media_names[0] = "none";
+    num_target_media = 1;
+    for (i = 0; i < NUM_MEDIA_SIZES; i++) {
+        if (media_names[i][0] != '\0')
+            target_media_names[num_target_media++] = media_names[i];
     }
 }
 
@@ -752,29 +779,24 @@ static void add_vendor_attrs(ipp_t *attrs)
                  "td-peeler-default", NULL, "false");
     ippAddStrings(attrs, IPP_TAG_PRINTER, IPP_CONST_TAG(IPP_TAG_KEYWORD),
                   "td-peeler-supported", 2, NULL, tf);
+
+    ippAddString(attrs, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                 "td-target-media-default", NULL, "none");
+    ippAddStrings(attrs, IPP_TAG_PRINTER, IPP_CONST_TAG(IPP_TAG_KEYWORD),
+                  "td-target-media-supported", num_target_media, NULL,
+                  target_media_names);
 }
 
-static bool driver_cb(pappl_system_t *system, const char *driver_name,
-                      const char *device_uri, const char *device_id,
-                      pappl_pr_driver_data_t *driver_data, ipp_t **driver_attrs,
-                      void *data)
+static bool fill_driver_data(pappl_system_t *system, const td_model_t *model,
+                             pappl_pr_driver_data_t *driver_data,
+                             ipp_t **driver_attrs)
 {
-    const td_model_t *model;
     int i;
     int num_media = 0;
 
-    (void)device_uri;
-    (void)device_id;
-    (void)data;
-
-    if (driver_name == NULL || driver_data == NULL || driver_attrs == NULL)
+    if (system == NULL || model == NULL || driver_data == NULL ||
+        driver_attrs == NULL)
         return false;
-
-    model = model_for_driver(driver_name);
-    if (model == NULL) {
-        papplLog(system, PAPPL_LOGLEVEL_ERROR, "Unknown driver '%s'", driver_name);
-        return false;
-    }
 
     driver_data->printfile_cb = NULL;
     driver_data->rendjob_cb = raster_end_job;
@@ -800,6 +822,8 @@ static bool driver_cb(pappl_system_t *system, const char *driver_name,
     driver_data->force_raster_type = PAPPL_PWG_RASTER_TYPE_SGRAY_8;
     driver_data->orient_default = IPP_ORIENT_NONE;
     driver_data->quality_default = IPP_QUALITY_NORMAL;
+    driver_data->content_default = PAPPL_CONTENT_AUTO;
+    driver_data->darkness_configured = 50;
     driver_data->scaling_default = PAPPL_SCALING_FIT;
     driver_data->sides_supported = PAPPL_SIDES_ONE_SIDED;
     driver_data->sides_default = PAPPL_SIDES_ONE_SIDED;
@@ -820,7 +844,8 @@ static bool driver_cb(pappl_system_t *system, const char *driver_name,
     for (i = 0; i < NUM_MEDIA_SIZES; i++) {
         pwg_media_t *pwg;
 
-        if (media_sizes[i].width_mm > model->max_width_mm)
+        if (media_sizes[i].width_mm > model->max_width_mm &&
+            !media_is_document_page(i))
             continue;
         pwg = media_for_index(i);
         if (pwg == NULL || media_names[i][0] == '\0')
@@ -927,6 +952,29 @@ static bool driver_cb(pappl_system_t *system, const char *driver_name,
     return true;
 }
 
+static bool driver_cb(pappl_system_t *system, const char *driver_name,
+                      const char *device_uri, const char *device_id,
+                      pappl_pr_driver_data_t *driver_data, ipp_t **driver_attrs,
+                      void *data)
+{
+    const td_model_t *model;
+
+    (void)device_uri;
+    (void)device_id;
+    (void)data;
+
+    if (driver_name == NULL || driver_data == NULL || driver_attrs == NULL)
+        return false;
+
+    model = model_for_driver(driver_name);
+    if (model == NULL) {
+        papplLog(system, PAPPL_LOGLEVEL_ERROR, "Unknown driver '%s'", driver_name);
+        return false;
+    }
+
+    return fill_driver_data(system, model, driver_data, driver_attrs);
+}
+
 static const char *autoadd_cb(const char *device_info, const char *device_uri,
                               const char *device_id, void *data)
 {
@@ -973,13 +1021,78 @@ static bool vendor_bool(pappl_pr_options_t *options, const char *name, bool fall
 
 /* The DHL printer is a normal printer whose name contains "dhl".  Jobs on it
  * default to extracting the top label from an A4 shipping-label page. */
-static td_autocrop_t printer_default_auto_crop(pappl_job_t *job)
+static bool printer_is_dhl(pappl_printer_t *printer)
 {
-    pappl_printer_t *printer = papplJobGetPrinter(job);
     const char *name = printer != NULL ? papplPrinterGetName(printer) : NULL;
 
-    return (name != NULL && strcasestr(name, "dhl") != NULL) ?
+    return name != NULL && strcasestr(name, "dhl") != NULL;
+}
+
+static td_autocrop_t printer_default_auto_crop(pappl_job_t *job)
+{
+    return printer_is_dhl(papplJobGetPrinter(job)) ?
            TD_AUTOCROP_TOP : TD_AUTOCROP_NONE;
+}
+
+/* DHL printers present a virtual A4 page to desktop print dialogs (Evince
+ * renders the document at the paper size it sees, so a 4 x 6 default would
+ * crop the A4 sheet before CUPS ever receives it).  The job pipeline then
+ * extracts the top label and fits it to the physical 4 x 6 label selected by
+ * td-target-media. */
+static bool configure_dhl_printer(pappl_printer_t *printer)
+{
+    pappl_system_t *system = papplPrinterGetSystem(printer);
+    const td_model_t *model =
+        model_for_driver(papplPrinterGetDriverName(printer));
+    pappl_pr_driver_data_t data;
+    ipp_t *attrs = NULL;
+    pwg_media_t *a4 = pwgMediaForPWG("iso_a4_210x297mm");
+    cups_option_t vendor[1];
+    bool result;
+
+    if (system == NULL || model == NULL || a4 == NULL)
+        return false;
+
+    memset(&data, 0, sizeof(data));
+    if (!fill_driver_data(system, model, &data, &attrs))
+        return false;
+
+    fill_media(model, &data.media_default, a4);
+    copy_string(data.media_default.source, "main-roll",
+                sizeof(data.media_default.source));
+
+    /* Replace the supported media list as well, so an existing persisted
+     * printer also gains the virtual A4 page size. */
+    if (!papplPrinterSetDriverData(printer, &data, attrs)) {
+        papplLogPrinter(printer, PAPPL_LOGLEVEL_ERROR,
+                        "Cannot add virtual A4 media to DHL printer");
+        ippDelete(attrs);
+        return false;
+    }
+    ippDelete(attrs);
+
+    vendor[0].name = "td-target-media";
+    vendor[0].value = "na_index-4x6_4x6in";
+    result = papplPrinterSetDriverDefaults(printer, &data, 1, vendor);
+    if (!result) {
+        papplLogPrinter(printer, PAPPL_LOGLEVEL_ERROR,
+                        "Cannot set DHL printer defaults");
+    }
+    return result;
+}
+
+static void configure_dhl_printer_cb(pappl_printer_t *printer, void *data)
+{
+    int *count = data;
+
+    if (!printer_is_dhl(printer))
+        return;
+
+    if (configure_dhl_printer(printer))
+        (*count)++;
+    else
+        papplLogPrinter(printer, PAPPL_LOGLEVEL_WARN,
+                        "Using legacy DHL media defaults");
 }
 
 static void options_from_pappl(td_options_t *td, pappl_pr_options_t *options,
@@ -1061,6 +1174,24 @@ static void options_from_pappl(td_options_t *td, pappl_pr_options_t *options,
     td->cut_at_end = vendor_bool(options, "td-cut-at-end", td->cut_at_end);
     td->peeler = vendor_bool(options, "td-peeler", td->peeler);
 
+    /* A virtual document page (A4) is larger than the printer's media.  The
+     * top label is extracted by auto-crop and fitted to td-target-media,
+     * which is the physical label actually loaded.  DHL printers default to
+     * a 4 x 6 in label when the client does not specify one. */
+    value = vendor_value(options, "td-target-media");
+    if ((value == NULL || strcasecmp(value, "none") == 0) &&
+        default_crop == TD_AUTOCROP_TOP)
+        value = "na_index-4x6_4x6in";
+    if (value != NULL && strcasecmp(value, "none") != 0 &&
+        options->media.size_width > model->max_width_mm * 100) {
+        pwg_media_t *pwg = pwgMediaForPWG(value);
+
+        if (pwg != NULL) {
+            td->target_width_mm = (double)pwg->width / 100.0;
+            td->target_length_mm = (double)pwg->length / 100.0;
+        }
+    }
+
     if (td->media_type == TD_MEDIA_DIECUT) {
         td->auto_cut = false;
         td->peeler = false;
@@ -1117,7 +1248,8 @@ static int copy_file(const char *source, const char *destination)
 
 static int run_ghostscript(pappl_job_t *job, const td_model_t *model,
                            pappl_pr_options_t *options,
-                           const char *input, const char *output)
+                           const char *input, const char *output,
+                           bool document_page)
 {
     char resolution[32];
     char width[32];
@@ -1143,7 +1275,8 @@ static int run_ghostscript(pappl_job_t *job, const td_model_t *model,
     /* Clients such as Inkscape describe the document page, which may be
      * landscape.  The printer only feeds portrait labels, so render the
      * rotated page and let Ghostscript fit the document into it. */
-    if (td_media_normalize_orientation(model, &width_mm, &length_mm))
+    if (!document_page &&
+        td_media_normalize_orientation(model, &width_mm, &length_mm))
         papplLogJob(job, PAPPL_LOGLEVEL_INFO,
                     "landscape page %.1fx%.1f mm; rendering %.1fx%.1f mm",
                     length_mm, width_mm, width_mm, length_mm);
@@ -1296,7 +1429,8 @@ static bool pdf_filter(pappl_job_t *job, pappl_device_t *device, void *data)
         goto out;
     }
 
-    if (run_ghostscript(job, model, options, inputname, tempname) < 0)
+    if (run_ghostscript(job, model, options, inputname, tempname,
+                        td.target_width_mm > 0.0) < 0)
         goto out;
 
     raster_fd = open(tempname, O_RDONLY);
@@ -1478,6 +1612,7 @@ int main(int argc, char **argv)
     td_text_resource_t style_resource;
     td_text_resource_t strings_resource;
     td_text_resource_t icon_resource;
+    int dhl_configured = 0;
     int i;
 
     for (i = 1; i < argc; i++) {
@@ -1789,6 +1924,15 @@ int main(int argc, char **argv)
                      "This PAPPL version cannot auto-discover printers; use --device or add one through the web interface.");
 #endif
     }
+
+    /* Make every DHL printer present A4 to clients, even when it was loaded
+     * from an older state file that still defaulted to 4 x 6. */
+    papplSystemIteratePrinters(system, configure_dhl_printer_cb,
+                               &dhl_configured);
+    if (dhl_configured > 0)
+        papplLog(system, PAPPL_LOGLEVEL_INFO,
+                 "Configured %d DHL printer(s) for A4 document pages",
+                 dhl_configured);
 
     fprintf(stderr,
             "brother-td-app %s\n"

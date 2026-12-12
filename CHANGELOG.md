@@ -24,6 +24,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The DHL printer now advertises A4 as its default document page.  Desktop
+  print dialogs such as Evince render the document at the paper size they
+  see; with a 4 x 6 default they cropped the A4 shipping-label sheet before
+  CUPS received it, so only the upper-left part of the label was printed.
+  The app extracts the top label from the full A4 page and fits it to the
+  physical 4 x 6 label (`td-target-media`).
 - Landscape documents are transposed to the printer's portrait media instead
   of being rejected or squashed.  The PDF pipeline renders the rotated page
   through Ghostscript, and the raster pipeline rotates the incoming image by

@@ -110,11 +110,16 @@ def stop_app() -> None:
 
 def ipptool_job(tmp: pathlib.Path, name: str, filename: pathlib.Path,
                 document_format: str, extra: str = "",
-                media: str = "na_index-3x5_3x5in",
+                media: str | None = "na_index-3x5_3x5in",
                 media_col: str = "",
                 printer: str = "TD4410") -> None:
     test = tmp / "test.ipp"
-    media_attributes = media_col or f"  ATTR keyword media {media}\n"
+    if media_col:
+        media_attributes = media_col
+    elif media:
+        media_attributes = f"  ATTR keyword media {media}\n"
+    else:
+        media_attributes = ""
     test.write_text(
         "{\n"
         f'  NAME "{name}"\n'
@@ -470,6 +475,39 @@ def check_dhl_printer(tmp: pathlib.Path) -> None:
     assert ink_bands(pages[0]["lines"]) == 1, ink_bands(pages[0]["lines"])
 
 
+def check_dhl_a4_document(tmp: pathlib.Path) -> None:
+    # Desktop print dialogs (Evince/GTK) render the document at the paper size
+    # the queue advertises.  The DHL printer must therefore advertise A4 as its
+    # default so the whole shipping-label sheet reaches the app; the app then
+    # extracts the top label and fits it to the physical 4 x 6 label.
+    pdf = make_a4_label_pdf(tmp)
+    if pdf is None:
+        return
+
+    attributes = subprocess.run(
+        ["ipptool", "-tv", f"ipp://localhost:{PORT}/ipp/print/DHL-Test",
+         "/usr/share/cups/ipptool/get-printer-attributes.test"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    assert attributes.returncode == 0, attributes.stdout[-2000:]
+    default_line = next((line for line in attributes.stdout.splitlines()
+                         if "media-default (keyword)" in line), "")
+    assert "iso_a4_210x297mm" in default_line, default_line
+
+    # No media attribute: the printer default (A4) is used, exactly like a
+    # driverless CUPS queue sending a job from Evince.
+    ipptool_job(tmp, "DHL A4 document page", pdf, "application/pdf",
+                media=None, printer="DHL-Test")
+    pages = capture_pages(104)
+    assert len(pages) == 1, len(pages)
+    assert pages[0]["info"][2] == 102, pages[0]["info"]
+    assert pages[0]["info"][3] == 152, pages[0]["info"]
+    assert ink_bands(pages[0]["lines"]) == 1, ink_bands(pages[0]["lines"])
+
+
 def check_pdf_media(tmp: pathlib.Path) -> None:
     pdf = make_pdf(tmp)
     if pdf is None:
@@ -621,6 +659,8 @@ def main() -> int:
             print("pappl-integration auto-crop: OK")
             check_dhl_printer(tmp)
             print("pappl-integration DHL printer: OK")
+            check_dhl_a4_document(tmp)
+            print("pappl-integration DHL A4 document page: OK")
             check_landscape_validate(tmp)
             print("pappl-integration landscape validation: OK")
             check_landscape_pdf(tmp)
