@@ -461,6 +461,8 @@ static void usage(FILE *stream)
             "                     file:/tmp/capture, socket://host:9100)\n"
             "  --model MODEL      Model for --device (for example TD-4410D)\n"
             "  --printer NAME     Printer name for --device (default: model name)\n"
+            "  --dhl-printer NAME Create an additional printer for DHL A4 labels;\n"
+            "                     it extracts the top label and defaults to auto-crop\n"
             "  --port PORT        IPP port, or 0/auto to choose a free port\n"
             "                     (default: auto, persisted in SPOOL/port)\n"
             "  --spool DIR        Spool directory\n"
@@ -969,12 +971,25 @@ static bool vendor_bool(pappl_pr_options_t *options, const char *name, bool fall
     return td_parse_bool(value, fallback);
 }
 
+/* The DHL printer is a normal printer whose name contains "dhl".  Jobs on it
+ * default to extracting the top label from an A4 shipping-label page. */
+static td_autocrop_t printer_default_auto_crop(pappl_job_t *job)
+{
+    pappl_printer_t *printer = papplJobGetPrinter(job);
+    const char *name = printer != NULL ? papplPrinterGetName(printer) : NULL;
+
+    return (name != NULL && strcasestr(name, "dhl") != NULL) ?
+           TD_AUTOCROP_TOP : TD_AUTOCROP_NONE;
+}
+
 static void options_from_pappl(td_options_t *td, pappl_pr_options_t *options,
-                               const td_model_t *model, int job_id)
+                               const td_model_t *model, int job_id,
+                               td_autocrop_t default_crop)
 {
     const char *value;
 
     td_options_init(td);
+    td->auto_crop = default_crop;
     snprintf(td->model, sizeof(td->model), "%s", model->id);
     td->job_id = job_id;
     td->copies = options->copies > 0 ? options->copies : 1;
@@ -1250,7 +1265,8 @@ static bool pdf_filter(pappl_job_t *job, pappl_device_t *device, void *data)
                 papplPrinterGetDeviceURI(papplJobGetPrinter(job)) : "(none)",
                 options->copies);
 
-    options_from_pappl(&td, options, model, papplJobGetID(job));
+    options_from_pappl(&td, options, model, papplJobGetID(job),
+                       printer_default_auto_crop(job));
     td_writer_init_cb(&writer, device_write_cb, device);
     if (td_job_init(&tdjob, &td, model, &writer) < 0)
         goto out;
@@ -1349,7 +1365,8 @@ static bool raster_start_job(pappl_job_t *job, pappl_pr_options_t *options,
                 papplPrinterGetDeviceURI(papplJobGetPrinter(job)) : "(none)",
                 options->copies);
 
-    options_from_pappl(&raster_job->options, options, model, papplJobGetID(job));
+    options_from_pappl(&raster_job->options, options, model,
+                       papplJobGetID(job), printer_default_auto_crop(job));
     td_writer_init_cb(&raster_job->writer, device_write_cb, device);
     if (td_job_init(&raster_job->job, &raster_job->options, model,
                     &raster_job->writer) < 0) {
@@ -1443,6 +1460,7 @@ int main(int argc, char **argv)
     const char *device_uri = NULL;
     const char *model_name = NULL;
     const char *printer_name = NULL;
+    const char *dhl_printer_name = NULL;
     const char *spool_dir = NULL;
     char *spool_alloc = NULL;
     const char *log_file = "-";
@@ -1472,6 +1490,8 @@ int main(int argc, char **argv)
             model_name = argv[++i];
         } else if (strcmp(argv[i], "--printer") == 0 && i + 1 < argc) {
             printer_name = argv[++i];
+        } else if (strcmp(argv[i], "--dhl-printer") == 0 && i + 1 < argc) {
+            dhl_printer_name = argv[++i];
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             const char *value = argv[++i];
 
@@ -1729,6 +1749,25 @@ int main(int argc, char **argv)
                 fprintf(stderr,
                         "brother-td-app: cannot create printer '%s' for '%s': %s\n",
                         printer_name, device_uri, strerror(errno));
+                papplSystemDelete(system);
+                return 1;
+            }
+        }
+
+        if (dhl_printer_name != NULL &&
+            (printer_name == NULL || strcmp(dhl_printer_name, printer_name) != 0)) {
+            char resource[256];
+            pappl_printer_t *existing;
+
+            snprintf(resource, sizeof(resource), "/ipp/print/%s", dhl_printer_name);
+
+            existing = papplSystemFindPrinter(system, resource, 0, NULL);
+            if (existing == NULL &&
+                papplPrinterCreate(system, 0, dhl_printer_name, driver_name,
+                                   device_id, device_uri) == NULL) {
+                fprintf(stderr,
+                        "brother-td-app: cannot create DHL printer '%s' for '%s': %s\n",
+                        dhl_printer_name, device_uri, strerror(errno));
                 papplSystemDelete(system);
                 return 1;
             }

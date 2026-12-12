@@ -86,6 +86,7 @@ def start_app(tmp: pathlib.Path) -> None:
             "--model", "TD-4410D",
             "--device", f"file:{CAPTURE}",
             "--printer", "TD4410",
+            "--dhl-printer", "DHL-Test",
             "--port", str(PORT),
             "--spool", str(SPOOL),
             "--log", str(LOG),
@@ -110,7 +111,8 @@ def stop_app() -> None:
 def ipptool_job(tmp: pathlib.Path, name: str, filename: pathlib.Path,
                 document_format: str, extra: str = "",
                 media: str = "na_index-3x5_3x5in",
-                media_col: str = "") -> None:
+                media_col: str = "",
+                printer: str = "TD4410") -> None:
     test = tmp / "test.ipp"
     media_attributes = media_col or f"  ATTR keyword media {media}\n"
     test.write_text(
@@ -136,7 +138,7 @@ def ipptool_job(tmp: pathlib.Path, name: str, filename: pathlib.Path,
         CAPTURE.unlink()
 
     result = subprocess.run(
-        ["ipptool", "-tv", f"ipp://localhost:{PORT}/ipp/print/TD4410", str(test)],
+        ["ipptool", "-tv", f"ipp://localhost:{PORT}/ipp/print/{printer}", str(test)],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -452,6 +454,22 @@ def check_auto_crop(tmp: pathlib.Path) -> None:
     assert ink_bands(pages[0]["lines"]) >= 2, ink_bands(pages[0]["lines"])
 
 
+def check_dhl_printer(tmp: pathlib.Path) -> None:
+    # The --dhl-printer queue defaults to top-label extraction even when the
+    # job does not send td-auto-crop.
+    pdf = make_a4_label_pdf(tmp)
+    if pdf is None:
+        return
+
+    ipptool_job(tmp, "DHL printer default", pdf, "application/pdf",
+                media="na_index-4x6_4x6in", printer="DHL-Test")
+    pages = capture_pages(104)
+    assert len(pages) == 1, len(pages)
+    assert pages[0]["info"][2] == 102, pages[0]["info"]
+    assert pages[0]["info"][3] == 152, pages[0]["info"]
+    assert ink_bands(pages[0]["lines"]) == 1, ink_bands(pages[0]["lines"])
+
+
 def check_pdf_media(tmp: pathlib.Path) -> None:
     pdf = make_pdf(tmp)
     if pdf is None:
@@ -601,6 +619,8 @@ def main() -> int:
             print("pappl-integration PDF virtual roll: OK")
             check_auto_crop(tmp)
             print("pappl-integration auto-crop: OK")
+            check_dhl_printer(tmp)
+            print("pappl-integration DHL printer: OK")
             check_landscape_validate(tmp)
             print("pappl-integration landscape validation: OK")
             check_landscape_pdf(tmp)
