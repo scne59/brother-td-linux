@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Auto-crop for shipping labels (`TDAutoCrop=Top` in the PPDs,
+  `td-auto-crop=top` in the PAPPL app and the browser app).  It extracts the
+  top content band from an A4 page, rotates it onto the selected media,
+  collapses large internal blank bands and fits it to the label.  The 72 x 25
+  mm label size is available in the PPDs, PAPPL app and browser app as well.
 - A serverless browser app in `web/` that renders PDF and image files in the
   browser and prints them over WebUSB.  The raster, dithering, PackBits and
   command-stream code is a JavaScript port of the CUPS driver, and pdf.js is

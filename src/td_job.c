@@ -42,54 +42,117 @@ static double page_length_mm(const cups_page_header2_t *header, int dpi)
     return mm;
 }
 
+#define TD_AUTOCROP_GAP_MM 8.0
+#define TD_AUTOCROP_MARGIN_MM 2.0
+#define TD_AUTOCROP_KEEP_GAP_MM 2.0
+#define TD_AUTOCROP_THRESHOLD 250
+
 static int prepare_page(const td_gray_image *source, const td_options_t *options,
                         const td_geometry_t *geometry, int rotation,
                         td_bitmap *bitmap)
 {
-    td_gray_image working;
+    td_gray_image cropped;
+    td_gray_image oriented;
+    td_gray_image compacted;
+    td_gray_image rotated;
+    td_gray_image mirrored;
     td_gray_image placed;
     const td_gray_image *current = source;
-    bool working_allocated = false;
-    int result;
+    bool cropped_allocated = false;
+    bool oriented_allocated = false;
+    bool compacted_allocated = false;
+    bool rotated_allocated = false;
+    bool mirrored_allocated = false;
+    bool placed_allocated = false;
+    td_scale_t scaling;
+    int result = -1;
+    int gap_px;
+    int margin_px;
+    int keep_gap_px;
 
-    memset(&working, 0, sizeof(working));
+    scaling = options->scaling;
+    if (options->auto_crop == TD_AUTOCROP_TOP && scaling == TD_SCALE_FIT)
+        scaling = TD_SCALE_FIT_ENLARGE;
+
+    memset(&cropped, 0, sizeof(cropped));
+    memset(&oriented, 0, sizeof(oriented));
+    memset(&compacted, 0, sizeof(compacted));
+    memset(&rotated, 0, sizeof(rotated));
+    memset(&mirrored, 0, sizeof(mirrored));
     memset(&placed, 0, sizeof(placed));
 
-    if (rotation != 0) {
-        if (td_gray_rotate(source, rotation, &working) < 0) {
-            td_log(TD_LOG_ERROR, "cannot rotate image by %d degrees", rotation);
-            return -1;
+    gap_px = (int)ceil(TD_AUTOCROP_GAP_MM * (double)geometry->dpi / 25.4);
+    margin_px = (int)ceil(TD_AUTOCROP_MARGIN_MM * (double)geometry->dpi / 25.4);
+    keep_gap_px = (int)ceil(TD_AUTOCROP_KEEP_GAP_MM * (double)geometry->dpi / 25.4);
+
+    if (options->auto_crop != TD_AUTOCROP_NONE &&
+        td_gray_autocrop(source, options->auto_crop, TD_AUTOCROP_THRESHOLD,
+                         gap_px, margin_px, &cropped) == 0) {
+        current = &cropped;
+        cropped_allocated = true;
+
+        if (options->auto_crop == TD_AUTOCROP_TOP) {
+            int auto_rotation = 0;
+
+            if (current->width > current->height &&
+                geometry->print_width_px < geometry->print_height_px)
+                auto_rotation = 90;
+            else if (current->width < current->height &&
+                     geometry->print_width_px > geometry->print_height_px)
+                auto_rotation = 270;
+
+            if (auto_rotation != 0) {
+                if (td_gray_rotate(current, auto_rotation, &oriented) < 0)
+                    goto out;
+                current = &oriented;
+                oriented_allocated = true;
+            }
+
+            if (td_gray_remove_blank_bands(current, gap_px, keep_gap_px,
+                                           &compacted) < 0)
+                goto out;
+            current = &compacted;
+            compacted_allocated = true;
         }
-        working_allocated = true;
-    } else if (options->mirror) {
-        working = td_gray_clone(source);
-        working_allocated = true;
     }
 
-    if (working_allocated) {
-        current = &working;
-        if (options->mirror)
-            td_gray_mirror(&working);
+    if (rotation != 0) {
+        if (td_gray_rotate(current, rotation, &rotated) < 0) {
+            td_log(TD_LOG_ERROR, "cannot rotate image by %d degrees", rotation);
+            goto out;
+        }
+        current = &rotated;
+        rotated_allocated = true;
+    }
+
+    if (options->mirror) {
+        if (rotated_allocated) {
+            if (td_gray_mirror(&rotated) < 0)
+                goto out;
+        } else {
+            mirrored = td_gray_clone(current);
+            if (mirrored.pixels == NULL || mirrored.width <= 0)
+                goto out;
+            current = &mirrored;
+            mirrored_allocated = true;
+            if (td_gray_mirror(&mirrored) < 0)
+                goto out;
+        }
     }
 
     if (td_gray_place(current, geometry->print_width_px, geometry->print_height_px,
-                      options->scaling, options->align_x, options->align_y,
+                      scaling, options->align_x, options->align_y,
                       &placed) < 0) {
         td_log(TD_LOG_ERROR, "cannot scale image into the printable area");
-        if (working_allocated)
-            td_gray_free(&working);
-        return -1;
+        goto out;
     }
-
-    if (working_allocated)
-        td_gray_free(&working);
+    placed_allocated = true;
 
     result = td_dither_image(&placed, options->dither, options->threshold, bitmap);
-    td_gray_free(&placed);
 
     if (result < 0) {
         td_log(TD_LOG_ERROR, "cannot dither page");
-        return -1;
+        goto out;
     }
 
     if (geometry->type == TD_MEDIA_CONTINUOUS && options->auto_trim &&
@@ -101,7 +164,23 @@ static int prepare_page(const td_gray_image *source, const td_options_t *options
             td_log(TD_LOG_DEBUG, "continuous page trimmed to %d rows", bitmap->height);
     }
 
-    return 0;
+    result = 0;
+
+out:
+    if (placed_allocated)
+        td_gray_free(&placed);
+    if (mirrored_allocated)
+        td_gray_free(&mirrored);
+    if (rotated_allocated)
+        td_gray_free(&rotated);
+    if (compacted_allocated)
+        td_gray_free(&compacted);
+    if (oriented_allocated)
+        td_gray_free(&oriented);
+    if (cropped_allocated)
+        td_gray_free(&cropped);
+
+    return result;
 }
 
 int td_job_init(td_job_t *job, const td_options_t *options,

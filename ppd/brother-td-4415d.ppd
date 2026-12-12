@@ -215,6 +215,14 @@
 *TDScaling None/Actual size (crop if needed): ""
 *CloseUI: *TDScaling
 
+*OpenUI *TDAutoCrop/Auto-crop: PickOne
+*OrderDependency: 30.0 AnySetup *TDAutoCrop
+*DefaultTDAutoCrop: None
+*TDAutoCrop None/No: ""
+*TDAutoCrop Content/Content bounding box: ""
+*TDAutoCrop Top/Top label (DHL): ""
+*CloseUI: *TDAutoCrop
+
 *OpenUI *TDRotate/Rotation: PickOne
 *OrderDependency: 30.0 AnySetup *TDRotate
 *DefaultTDRotate: 0

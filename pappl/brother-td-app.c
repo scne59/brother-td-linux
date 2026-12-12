@@ -174,8 +174,8 @@ _Static_assert(sizeof(ready_media_indices) / sizeof(ready_media_indices[0]) <= P
 
 static const char *vendor_names[] = {
     "td-media-type", "td-dither", "td-compression", "td-scaling",
-    "td-rotate", "td-margin", "td-threshold", "td-align-x", "td-align-y",
-    "td-invert", "td-mirror", "td-border", "td-auto-trim",
+    "td-auto-crop", "td-rotate", "td-margin", "td-threshold", "td-align-x",
+    "td-align-y", "td-invert", "td-mirror", "td-border", "td-auto-trim",
     "td-auto-cut", "td-cut-at-end", "td-peeler",
 };
 
@@ -670,6 +670,7 @@ static void add_vendor_attrs(ipp_t *attrs)
     };
     static const char * const compressions[] = {"none", "tiff"};
     static const char * const scalings[] = {"fit", "fitenlarge", "crop", "none"};
+    static const char * const autocrops[] = {"none", "content", "top"};
     static const char * const rotations[] = {"0", "90", "180", "270"};
     static const char * const alignments[] = {"left", "center", "right"};
 
@@ -692,6 +693,11 @@ static void add_vendor_attrs(ipp_t *attrs)
                  "td-scaling-default", NULL, "fit");
     ippAddStrings(attrs, IPP_TAG_PRINTER, IPP_CONST_TAG(IPP_TAG_KEYWORD),
                   "td-scaling-supported", 4, NULL, scalings);
+
+    ippAddString(attrs, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                 "td-auto-crop-default", NULL, "none");
+    ippAddStrings(attrs, IPP_TAG_PRINTER, IPP_CONST_TAG(IPP_TAG_KEYWORD),
+                  "td-auto-crop-supported", 3, NULL, autocrops);
 
     ippAddString(attrs, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
                  "td-rotate-default", NULL, "0");
@@ -1003,6 +1009,10 @@ static void options_from_pappl(td_options_t *td, pappl_pr_options_t *options,
         td->scaling = TD_SCALE_NONE;
     else if (options->print_scaling == PAPPL_SCALING_FILL)
         td->scaling = TD_SCALE_CROP;
+
+    value = vendor_value(options, "td-auto-crop");
+    if (value != NULL)
+        td->auto_crop = td_autocrop_parse(value, td->auto_crop);
 
     value = vendor_value(options, "td-rotate");
     if (value != NULL)

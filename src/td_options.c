@@ -94,6 +94,7 @@ void td_options_init(td_options_t *options)
     options->invert = false;
     options->mirror = false;
     options->border = false;
+    options->auto_crop = TD_AUTOCROP_NONE;
     options->margin_mm = 3.0;
     options->auto_cut = false;
     options->cut_at_end = true;
@@ -156,6 +157,9 @@ int td_options_parse(td_options_t *options, int argc, char **argv)
 
     value = option_value(cups_options, num_options, "TDRotate");
     options->rotate = parse_rotation(value);
+
+    value = option_value(cups_options, num_options, "TDAutoCrop");
+    options->auto_crop = td_autocrop_parse(value, options->auto_crop);
 
     value = option_value(cups_options, num_options, "TDInvert");
     options->invert = td_parse_bool(value, options->invert);
@@ -223,12 +227,12 @@ void td_options_log(const td_options_t *options)
     td_log(TD_LOG_DEBUG,
            "options: job=%d copies=%d model=%s media=%s dither=%s threshold=%d "
            "scale=%d rotate=%d invert=%d mirror=%d border=%d margin=%.1fmm "
-           "autocut=%d cutend=%d peeler=%d autotrim=%d align=%d/%d compression=%d",
+           "autocut=%d cutend=%d peeler=%d autotrim=%d autocrop=%s align=%d/%d compression=%d",
            options->job_id, options->copies,
            options->model[0] ? options->model : "(auto)", td_media_type_name(options->media_type),
            td_dither_name(options->dither), options->threshold, (int)options->scaling,
            options->rotate, options->invert, options->mirror, options->border,
            options->margin_mm, options->auto_cut, options->cut_at_end,
-           options->peeler, options->auto_trim, (int)options->align_x,
-           (int)options->align_y, (int)options->compression);
+           options->peeler, options->auto_trim, td_autocrop_name(options->auto_crop),
+           (int)options->align_x, (int)options->align_y, (int)options->compression);
 }

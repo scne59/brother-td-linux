@@ -859,11 +859,162 @@ export function buildJobStream({ model, geometry, bitmaps, copies = 1, options =
  * Prepare a document page for printing: optional rotation/mirroring, scaling
  * into the printable area, dithering and (for continuous media) trimming.
  */
+const AUTOCROP_THRESHOLD = 250;
+const AUTOCROP_GAP_MM = 8;
+const AUTOCROP_MARGIN_MM = 2;
+const AUTOCROP_KEEP_GAP_MM = 2;
+
+function rowHasInk(image, y, threshold = AUTOCROP_THRESHOLD) {
+    const row = y * image.width;
+
+    for (let x = 0; x < image.width; x++) {
+        if (image.pixels[row + x] < threshold)
+            return true;
+    }
+    return false;
+}
+
+export function autoCropGray(source, mode, threshold = AUTOCROP_THRESHOLD,
+                             gapPx = 1, marginPx = 0) {
+    const { width, height, pixels } = source;
+
+    if (!width || !height || mode === 'none')
+        return source.clone();
+
+    let first = -1;
+    let last = -1;
+    let blank = 0;
+
+    for (let y = 0; y < height; y++) {
+        if (rowHasInk(source, y, threshold)) {
+            if (first < 0)
+                first = y;
+            last = y;
+            blank = 0;
+        } else if (first >= 0 && mode === 'top') {
+            blank++;
+            if (blank >= gapPx)
+                break;
+        }
+    }
+
+    if (first < 0)
+        return null;
+
+    let minX = width;
+    let maxX = -1;
+
+    for (let y = first; y <= last; y++) {
+        const row = y * width;
+
+        for (let x = 0; x < width; x++) {
+            if (pixels[row + x] < threshold) {
+                if (x < minX)
+                    minX = x;
+                if (x > maxX)
+                    maxX = x;
+            }
+        }
+    }
+
+    if (maxX < minX)
+        return null;
+
+    const left = Math.max(0, minX - marginPx);
+    const right = Math.min(width - 1, maxX + marginPx);
+    const top = Math.max(0, first - marginPx);
+    const bottom = Math.min(height - 1, last + marginPx);
+    const cropWidth = right - left + 1;
+    const cropHeight = bottom - top + 1;
+    const out = new Uint8Array(cropWidth * cropHeight);
+
+    for (let y = 0; y < cropHeight; y++) {
+        const start = (top + y) * width + left;
+        out.set(pixels.subarray(start, start + cropWidth), y * cropWidth);
+    }
+
+    return new GrayImage(cropWidth, cropHeight, out);
+}
+
+export function removeBlankBands(source, gapPx, keepGapPx) {
+    const { width, height, pixels } = source;
+    let first = -1;
+    let last = -1;
+
+    for (let y = 0; y < height; y++) {
+        if (rowHasInk(source, y)) {
+            if (first < 0)
+                first = y;
+            last = y;
+        }
+    }
+
+    if (first < 0)
+        return source.clone();
+
+    let newHeight = height;
+
+    for (let y = first; y <= last; ) {
+        if (rowHasInk(source, y)) {
+            y++;
+            continue;
+        }
+
+        const start = y;
+        while (y <= last && !rowHasInk(source, y))
+            y++;
+        const run = y - start;
+
+        if (run >= gapPx) {
+            const removed = run - keepGapPx;
+            if (removed > 0)
+                newHeight -= removed;
+        }
+    }
+
+    if (newHeight < 1)
+        newHeight = 1;
+
+    const out = new Uint8Array(width * newHeight).fill(255);
+    let outY = 0;
+
+    const copyRow = (y) => {
+        out.set(pixels.subarray(y * width, (y + 1) * width), outY * width);
+        outY++;
+    };
+
+    for (let y = 0; y < first && outY < newHeight; y++)
+        copyRow(y);
+
+    for (let y = first; y <= last && outY < newHeight; ) {
+        if (rowHasInk(source, y)) {
+            copyRow(y);
+            y++;
+            continue;
+        }
+
+        const start = y;
+        while (y <= last && !rowHasInk(source, y))
+            y++;
+        const run = y - start;
+        const keep = run >= gapPx ? Math.min(keepGapPx, run) : run;
+
+        for (let i = 0; i < keep && outY < newHeight; i++)
+            copyRow(start + i);
+    }
+
+    for (let y = last + 1; y < height && outY < newHeight; y++)
+        copyRow(y);
+
+    return new GrayImage(width, outY, out);
+}
+
 export function preparePage(image, geometry, options = {}) {
     const settings = {
         rotate: 0,
         mirror: false,
         scaling: 'fit',
+        autoCrop: 'none',
         alignX: 'center',
         alignY: 'center',
         dither: 'floyd',
@@ -874,7 +1025,35 @@ export function preparePage(image, geometry, options = {}) {
         ...options,
     };
 
+    const gapPx = Math.ceil(AUTOCROP_GAP_MM * geometry.dpi / MM_PER_INCH);
+    const marginPx = Math.ceil(AUTOCROP_MARGIN_MM * geometry.dpi / MM_PER_INCH);
+    const keepGapPx = Math.ceil(AUTOCROP_KEEP_GAP_MM * geometry.dpi / MM_PER_INCH);
+
     let current = image;
+
+    if (settings.autoCrop !== 'none') {
+        const cropped = autoCropGray(current, settings.autoCrop,
+                                     AUTOCROP_THRESHOLD, gapPx, marginPx);
+
+        if (cropped)
+            current = cropped;
+
+        if (settings.autoCrop === 'top') {
+            let autoRotation = 0;
+
+            if (current.width > current.height &&
+                geometry.printWidthPx < geometry.printHeightPx)
+                autoRotation = 90;
+            else if (current.width < current.height &&
+                     geometry.printWidthPx > geometry.printHeightPx)
+                autoRotation = 270;
+
+            if (autoRotation !== 0)
+                current = rotateGray(current, autoRotation);
+
+            current = removeBlankBands(current, gapPx, keepGapPx);
+        }
+    }
 
     if (settings.rotate !== 0)
         current = rotateGray(current, settings.rotate);
@@ -882,8 +1061,12 @@ export function preparePage(image, geometry, options = {}) {
     if (settings.mirror)
         current = mirrorGray(current);
 
+    let scaling = settings.scaling;
+    if (settings.autoCrop === 'top' && scaling === 'fit')
+        scaling = 'fitenlarge';
+
     const placed = placeGray(current, geometry.printWidthPx, geometry.printHeightPx,
-                             settings.scaling, settings.alignX, settings.alignY);
+                             scaling, settings.alignX, settings.alignY);
 
     const bitmap = ditherImage(placed, settings.dither, settings.threshold);
 
