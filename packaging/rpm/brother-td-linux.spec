@@ -68,5 +68,5 @@ systemctl daemon-reload >/dev/null 2>&1 || :
 %license LICENSE
 
 %changelog
-* Thu Nov 19 2026 Jochen Schneider <scne59@gmail.com> - 1.0.0-1
+* Thu Nov 19 2026 Jochen Schneider <brother-td-linux@users.noreply.github.com> - 1.0.0-1
 - Initial Linux CUPS driver and PAPPL printer application.

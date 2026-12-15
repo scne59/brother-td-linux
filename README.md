@@ -459,7 +459,7 @@ directly; a CUPS queue on the Linux host is not involved.
 
 2. Connect the phone to the **same Wi-Fi/LAN** as the Linux host. Guest Wi-Fi
    networks that isolate clients will not work. The host in this setup
-   advertises on `192.168.0.202`, for example.
+   advertises on `192.168.1.50`, for example.
 
 3. Allow the relevant ports on the host if a firewall is active:
 
@@ -507,7 +507,7 @@ If mDNS discovery is blocked, use a manual IPP-capable print app such as
 **Mopria Print Service**, **Let's Print Droid**, or **NokoPrint**, and add:
 
 ```text
-ipp://192.168.0.202:<port>/ipp/print/TD4210
+ipp://192.168.1.50:<port>/ipp/print/TD4210
 ```
 
 Use the port saved in `/var/lib/brother-td-app/port`, or the port printed in
@@ -549,7 +549,7 @@ AirPrint uses, under both `_ipp._tcp` and `_ipps._tcp`.
    avahi-browse -rt _universal._sub._ipp._tcp
    ```
 
-   The output should contain `TD4210`, `u104-3.local`, the current port, and
+   The output should contain `TD4210`, `<hostname>.local`, the current port, and
    TXT entries including `URF=`, `pdl=...application/pdf...`, and `TLS=1.2`.
 
 4. On the iPhone/iPad, open a document, photo, email, or web page and tap
@@ -558,7 +558,7 @@ AirPrint uses, under both `_ipp._tcp` and `_ipps._tcp`.
 
 The printer name in the AirPrint list comes from the `--printer` option. The
 name `TD4210` therefore matches
-`ipp://192.168.0.202:<port>/ipp/print/TD4210`.
+`ipp://192.168.1.50:<port>/ipp/print/TD4210`.
 
 ### If the iPhone does not show the printer
 
@@ -567,7 +567,7 @@ name `TD4210` therefore matches
   ```sh
   systemctl status brother-td-app
   journalctl -u brother-td-app -n 20 --no-pager
-  ping u104-3.local
+  ping <hostname>.local
   ```
 
 - Toggle Wi-Fi off and on on the iPhone, then reopen the print dialog.
@@ -578,7 +578,7 @@ name `TD4210` therefore matches
   and add the printer manually:
 
   ```text
-  ipp://192.168.0.202:<port>/ipp/print/TD4210
+  ipp://192.168.1.50:<port>/ipp/print/TD4210
   ```
 
   Use the port saved in `/var/lib/brother-td-app/port`.
