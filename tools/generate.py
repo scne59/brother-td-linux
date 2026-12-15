@@ -19,7 +19,7 @@ MODELS = ROOT / "models.json"
 PPD_DIR = ROOT / "ppd"
 C_TABLE = ROOT / "src" / "td_models.c"
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # Page sizes offered in the PPD.  Widths larger than the model's maximum are
 # omitted automatically.  Height is the physical label length for die-cut

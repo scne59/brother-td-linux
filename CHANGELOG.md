@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-15
 
 ### Added
 
@@ -154,4 +154,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   Fedora/RHEL/openSUSE (x86_64, aarch64), and Arch Linux (x86_64), plus a
   source tarball and `SHA256SUMS`, and uploads them to the GitHub release.
 
+[1.1.0]: https://github.com/scne59/brother-td-linux/releases/tag/v1.1.0
 [1.0.0]: https://github.com/scne59/brother-td-linux/releases/tag/v1.0.0

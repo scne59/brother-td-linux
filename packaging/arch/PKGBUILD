@@ -1,7 +1,7 @@
 # Maintainer: brother-td-linux contributors <brother-td-linux@users.noreply.github.com>
 pkgbase=brother-td-linux
 pkgname=(printer-driver-brother-td brother-td-printer-app)
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="CUPS driver and PAPPL printer application for Brother TD-4D label printers"
 arch=('x86_64' 'aarch64' 'armv7h')

@@ -7,7 +7,7 @@
 #define TD_VERSION_H
 
 #ifndef TD_VERSION
-#define TD_VERSION "1.0.0"
+#define TD_VERSION "1.1.0"
 #endif
 
 #endif /* TD_VERSION_H */

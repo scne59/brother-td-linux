@@ -1,3 +1,11 @@
+brother-td-cups (1.1.0-1) unstable; urgency=medium
+
+  * Add top-label auto-crop, a 72 x 25 mm label size, a dedicated DHL printer
+    with A4 default, and the browser-only WebUSB print app.
+  * Advertise a custom media-size range in the PAPPL application.
+
+ -- brother-td-linux contributors <brother-td-linux@users.noreply.github.com>  Tue, 15 Dec 2026 12:00:00 +0000
+
 brother-td-cups (1.0.0-1) unstable; urgency=medium
 
   * Initial release of the CUPS driver for Brother TD-4D label printers.

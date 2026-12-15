@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           printer-driver-brother-td
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        CUPS driver for Brother TD-4D label printers
 License:        MIT
@@ -68,5 +68,10 @@ systemctl daemon-reload >/dev/null 2>&1 || :
 %license LICENSE
 
 %changelog
+* Tue Dec 15 2026 Jochen Schneider <brother-td-linux@users.noreply.github.com> - 1.1.0-1
+- Add top-label auto-crop, 72 x 25 mm label size, a dedicated DHL printer,
+  and the browser-only WebUSB print app.
+- Advertise a custom media-size range in the PAPPL application.
+
 * Thu Nov 19 2026 Jochen Schneider <brother-td-linux@users.noreply.github.com> - 1.0.0-1
 - Initial Linux CUPS driver and PAPPL printer application.
