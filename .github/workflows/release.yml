@@ -25,7 +25,7 @@ jobs:
             platform: linux/arm/v7
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up QEMU for ARM builds
         if: matrix.arch != 'amd64'
@@ -95,7 +95,7 @@ jobs:
             platform: linux/arm64
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up QEMU for aarch64
         if: matrix.arch != 'x86_64'
@@ -154,7 +154,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build Arch packages
         run: |
@@ -204,7 +204,7 @@ jobs:
       - arch
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Validate tag version
         run: |
