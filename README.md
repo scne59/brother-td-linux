@@ -549,7 +549,7 @@ AirPrint uses, under both `_ipp._tcp` and `_ipps._tcp`.
    avahi-browse -rt _universal._sub._ipp._tcp
    ```
 
-   The output should contain `TD4210`, `u104-3.local`, the current port, and
+   The output should contain `TD4210`, `<hostname>.local`, the current port, and
    TXT entries including `URF=`, `pdl=...application/pdf...`, and `TLS=1.2`.
 
 4. On the iPhone/iPad, open a document, photo, email, or web page and tap
@@ -567,7 +567,7 @@ name `TD4210` therefore matches
   ```sh
   systemctl status brother-td-app
   journalctl -u brother-td-app -n 20 --no-pager
-  ping u104-3.local
+  ping <hostname>.local
   ```
 
 - Toggle Wi-Fi off and on on the iPhone, then reopen the print dialog.
